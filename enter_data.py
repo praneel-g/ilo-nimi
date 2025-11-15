@@ -1,7 +1,6 @@
 import sqlite3
 import os
 
-# Ensure the database exists and create the table if it doesn't
 if not os.path.exists("words.db"):
     conn = sqlite3.connect("words.db")
     cursor = conn.cursor()
@@ -16,7 +15,6 @@ if not os.path.exists("words.db"):
     conn.commit()
     conn.close()
 
-# Connect to the database
 conn = sqlite3.connect("words.db")
 db = conn.cursor()
 

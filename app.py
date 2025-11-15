@@ -1,6 +1,5 @@
 from flask import Flask, request, jsonify, render_template
 from find_morae import find_morae_combinations
-import sqlite3
 import re
 import traceback
 
