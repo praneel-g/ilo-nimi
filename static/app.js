@@ -123,6 +123,14 @@ const message = (text, cls = 'error') => {
   resultsDiv.replaceChildren(p);
 };
 
+// Size a select to its chosen option instead of its longest one
+const measureCtx = document.createElement('canvas').getContext('2d');
+function fitSelect(select) {
+  const style = getComputedStyle(select);
+  measureCtx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  select.style.width = `${Math.ceil(measureCtx.measureText(select.value).width) + 48}px`;
+}
+
 const wordsPromise = loadWords();
 
 async function run() {
@@ -159,6 +167,10 @@ async function run() {
   for (const combo of combos) {
     const item = document.createElement('li');
     item.className = 'combo-row';
+    const breakdown = document.createElement('span');
+    breakdown.className = 'mora-breakdown';
+    breakdown.textContent = combo.join('+');
+    item.appendChild(breakdown);
     const selects = combo.map(mora => {
       const select = document.createElement('select');
       select.setAttribute('aria-label', `Glyph for “${mora}”`);
@@ -178,12 +190,13 @@ async function run() {
       // Non-breaking space before punctuation so it doesn't wrap on its own
       cartouche.textContent = `[${glyphs.map(g => (g === ':' || g === '.') ? ' ' + g : g).join('')}]`;
     };
-    selects.forEach(s => s.addEventListener('change', update));
+    selects.forEach(s => s.addEventListener('change', () => { fitSelect(s); update(); }));
     update();
     item.appendChild(cartouche);
     list.appendChild(item);
   }
   resultsDiv.appendChild(list);
+  list.querySelectorAll('select').forEach(fitSelect);
   if (combos.length >= MAX_RESULTS) {
     const p = document.createElement('p');
     p.className = 'muted';

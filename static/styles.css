@@ -208,3 +208,10 @@ select:focus {
     flex-wrap: wrap;
   }
 }
+
+.mora-breakdown {
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+  min-width: 6em;
+}
