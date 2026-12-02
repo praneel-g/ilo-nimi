@@ -171,22 +171,32 @@ async function run() {
     breakdown.className = 'mora-breakdown';
     breakdown.textContent = combo.join('+');
     item.appendChild(breakdown);
-    const selects = combo.map(mora => {
+    // A dropdown per mora, or plain text when only one glyph fits
+    const pieces = combo.map(mora => {
+      const choices = index.get(mora).map(({ word: w, mark }) => w + mark);
+      if (choices.length === 1) {
+        const fixed = document.createElement('span');
+        fixed.className = 'fixed-glyph';
+        fixed.textContent = choices[0];
+        item.appendChild(fixed);
+        return { value: choices[0] };
+      }
       const select = document.createElement('select');
       select.setAttribute('aria-label', `Glyph for “${mora}”`);
-      for (const { word: w, mark } of index.get(mora)) {
+      for (const choice of choices) {
         const option = document.createElement('option');
-        option.value = option.textContent = w + mark;
+        option.value = option.textContent = choice;
         select.appendChild(option);
       }
       item.appendChild(select);
       return select;
     });
+    const selects = pieces.filter(p => p instanceof HTMLSelectElement);
 
     const cartouche = document.createElement('span');
     cartouche.className = 'cartouche font';
     const update = () => {
-      const glyphs = selects.flatMap(s => s.value.match(/[a-z]+|[:.]/g) || []);
+      const glyphs = pieces.flatMap(p => p.value.match(/[a-z]+|[:.]/g) || []);
       // Non-breaking space before punctuation so it doesn't wrap on its own
       cartouche.textContent = `[${glyphs.map(g => (g === ':' || g === '.') ? ' ' + g : g).join('')}]`;
     };
