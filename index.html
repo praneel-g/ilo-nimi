@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>ilo nimi pi sitelen pona</title>
+  <meta name="description" content="Spell a name in sitelen pona: find the Toki Pona words whose glyphs can sound it out in a cartouche." />
+  <link rel="stylesheet" href="static/styles.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div class="container">
+    <div class="theme-toggle" role="toolbar" aria-label="Theme selector">
+      <button class="theme-btn" data-theme="auto" title="Auto">Auto</button>
+      <button class="theme-btn" data-theme="light" title="Light">Light</button>
+      <button class="theme-btn" data-theme="dark" title="Dark">Dark</button>
+    </div>
+    <h1>ilo nimi pi sitelen pona</h1>
+    <form id="moraeForm">
+      <label for="word">Enter a Toki Pona word:</label>
+      <input type="text" id="word" name="word" required autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="e.g. kalama" />
+
+      <div class="checkbox-row">
+        <label><input type="checkbox" id="allowKuSuli" checked /> Allow nimi ku suli</label>
+        <label><input type="checkbox" id="allowKuLili" checked /> Allow nimi ku lili</label>
+      </div>
+
+      <button type="submit">Find Morae</button>
+    </form>
+    <div id="results"></div>
+  </div>
+
+  <script src="static/app.js"></script>
+</body>
+</html>

@@ -110,6 +110,7 @@ label {
 }
 
 input[type="text"] {
+  box-sizing: border-box;
   width: 100%;
   padding: 10px;
   margin-bottom: 10px;
@@ -182,9 +183,28 @@ select:focus {
 
 @font-face {
   font-family: 'linja_laso_0.3';
-  src: url('/static/fonts/linja_laso_0.3.otf') format('opentype');
+  src: url('fonts/linja_laso_0.3.otf') format('opentype');
 }
 
 .font {
   font-family: 'linja_laso_0.3', 'Noto Sans', sans-serif;
+}
+
+.error {
+  color: #c0392b;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+@media (max-width: 840px) {
+  .container {
+    margin: 16px;
+    padding: 48px 16px 16px;
+  }
+
+  .combo-row {
+    flex-wrap: wrap;
+  }
 }
