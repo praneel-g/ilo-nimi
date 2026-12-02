@@ -179,6 +179,7 @@ select:focus {
 
 .cartouche {
   font-size: 1.2em;
+  white-space: nowrap;
   color: var(--muted);
 }
 

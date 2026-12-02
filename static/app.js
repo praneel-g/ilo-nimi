@@ -197,8 +197,9 @@ async function run() {
     cartouche.className = 'cartouche font';
     const update = () => {
       const glyphs = pieces.flatMap(p => p.value.match(/[a-z]+|[:.]/g) || []);
-      // Non-breaking space before punctuation so it doesn't wrap on its own
-      cartouche.textContent = `[${glyphs.map(g => (g === ':' || g === '.') ? ' ' + g : g).join('')}]`;
+      // Plain spaces before punctuation: Firefox won't join the cartouche across non-breaking
+      // spaces. .cartouche uses white-space: nowrap to keep it on one line instead.
+      cartouche.textContent = `[${glyphs.map(g => (g === ':' || g === '.') ? ' ' + g : g).join('')}]`;
     };
     selects.forEach(s => s.addEventListener('change', () => { fitSelect(s); update(); }));
     update();
