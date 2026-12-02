@@ -164,12 +164,13 @@ async function run() {
   }
 
   const list = document.createElement('ul');
+  list.className = 'results-list';
   for (const combo of combos) {
     const item = document.createElement('li');
     item.className = 'combo-row';
     const breakdown = document.createElement('span');
     breakdown.className = 'mora-breakdown';
-    breakdown.textContent = combo.join('+');
+    breakdown.textContent = combo.join('+\u200B'); // zero-width space: long splits may wrap after a +
     item.appendChild(breakdown);
     const piecesBox = document.createElement('div');
     piecesBox.className = 'pieces';
@@ -213,7 +214,7 @@ async function run() {
     };
     selects.forEach(s => s.addEventListener('change', () => { fitSelect(s); update(); }));
     update();
-    item.appendChild(cartouche);
+    item.insertBefore(cartouche, piecesBox); // before the choices, so it stays put
     list.appendChild(item);
   }
   resultsDiv.appendChild(list);
