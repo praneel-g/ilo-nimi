@@ -1,7 +1,7 @@
 const BOOKS = ['pu', 'ku suli', 'ku lili'];
 const CONSONANTS = 'ptksmnljw';
 const VOWELS = 'aeiou';
-const MAX_RESULTS = 200;
+const PAGE_SIZE = 50;
 
 // Each line looks like: "F1901  SITELEN PONA IDEOGRAPH AKESI"
 async function loadWords() {
@@ -58,17 +58,26 @@ function validateWord(word) {
   return null;
 }
 
-function findCombinations(word, moraIndex) {
-  // Longest morae first, so the shortest combinations are found before the cap is hit
-  const morae = [...moraIndex.keys()].sort((a, b) => b.length - a.length);
-  const results = [];
-  const walk = (rest, combo) => {
-    if (results.length >= MAX_RESULTS) return;
-    if (!rest) { results.push(combo); return; }
-    for (const m of morae) if (rest.startsWith(m)) walk(rest.slice(m.length), [...combo, m]);
-  };
-  walk(word, []);
-  return results.sort((a, b) => a.length - b.length);
+// Every way to spell `word` from the indexed morae, fewest pieces first, generated lazily
+// so long names can be paged through without building every combination up front.
+function* combinations(word, moraIndex) {
+  const morae = [...moraIndex.keys()].sort((x, y) => y.length - x.length);
+  const longest = morae[0]?.length ?? 0;
+  function* walk(rest, combo, left) {
+    if (!rest) { if (!left) yield combo; return; }
+    if (!left || rest.length < left || rest.length > left * longest) return;
+    for (const m of morae) if (rest.startsWith(m)) yield* walk(rest.slice(m.length), [...combo, m], left - 1);
+  }
+  for (let k = 1; k <= word.length; k++) yield* walk(word, [], k);
+}
+
+function countCombinations(word, moraIndex) {
+  const ways = new Array(word.length + 1).fill(0);
+  ways[word.length] = 1;
+  for (let i = word.length - 1; i >= 0; i--) {
+    for (const m of moraIndex.keys()) if (word.startsWith(m, i)) ways[i] += ways[i + m.length];
+  }
+  return ways[0];
 }
 
 function buildIndex(entries, allowed) {
@@ -133,105 +142,217 @@ function fitSelect(select) {
 
 const wordsPromise = loadWords();
 
+// Words and marks are joined with a space before each mark, and between two words that would
+// otherwise touch ("a" + "li" would read as the word "ali"). Never a space after ":" (Firefox
+// ends the cartouche there) and never non-breaking spaces (same problem); .cartouche uses
+// white-space: nowrap to keep it on one line instead.
+function cartoucheText(values) {
+  const glyphs = values.flatMap(v => v.match(/[a-z]+|[:.]/g) || []);
+  const text = glyphs.map((g, i) => {
+    const isMark = g === ':' || g === '.';
+    const prevIsWord = i > 0 && !/[:.]/.test(glyphs[i - 1]);
+    return isMark || prevIsWord ? ' ' + g : g;
+  }).join('');
+  return `[${text}]`;
+}
+
+const flash = (btn, text) => {
+  const original = btn.dataset.label;
+  btn.textContent = text;
+  clearTimeout(btn._timer);
+  btn._timer = setTimeout(() => { btn.textContent = original; }, 1500);
+};
+
+async function copyText(text, btn) {
+  try {
+    await navigator.clipboard.writeText(text);
+    flash(btn, 'Copied');
+  } catch {
+    flash(btn, 'Copy failed');
+  }
+}
+
+// Draw the cartouche with the linja laso font and download it, black on white.
+// Chrome's canvas ends the cartouche at a space, so spaces become zero-width non-joiners,
+// which still keep neighbouring words apart.
+async function downloadPng(cartouche, filename) {
+  const text = cartouche.replace(/ /g, '\u200C');
+  const family = '"linja_laso_0.3"';
+  const size = 96;
+  const pad = 32;
+  await document.fonts.load(`${size}px ${family}`, text);
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  ctx.font = `${size}px ${family}`;
+  const m = ctx.measureText(text);
+  const ascent = m.actualBoundingBoxAscent;
+  const descent = m.actualBoundingBoxDescent;
+  canvas.width = Math.ceil(m.actualBoundingBoxLeft + m.actualBoundingBoxRight + pad * 2);
+  canvas.height = Math.ceil(ascent + descent + pad * 2);
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.font = `${size}px ${family}`;
+  ctx.fillStyle = '#000';
+  ctx.fillText(text, pad + m.actualBoundingBoxLeft, pad + ascent);
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function smallButton(label, title, onClick) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'small-btn';
+  btn.textContent = btn.dataset.label = label;
+  btn.title = title;
+  btn.addEventListener('click', onClick);
+  return btn;
+}
+
+function renderRow(name, combo, index) {
+  const item = document.createElement('li');
+  item.className = 'combo-row';
+
+  const breakdown = document.createElement('span');
+  breakdown.className = 'mora-breakdown';
+  breakdown.textContent = combo.join('+​'); // zero-width space: long splits may wrap after a +
+
+  // A dropdown per mora, or plain text when only one glyph fits
+  const piecesBox = document.createElement('div');
+  piecesBox.className = 'pieces';
+  const pieces = combo.map(mora => {
+    const choices = index.get(mora).map(({ word, mark }) => word + mark);
+    if (choices.length === 1) {
+      const fixed = document.createElement('span');
+      fixed.className = 'fixed-glyph';
+      fixed.textContent = choices[0];
+      piecesBox.appendChild(fixed);
+      return { value: choices[0] };
+    }
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', `Glyph for “${mora}”`);
+    for (const choice of choices) {
+      const option = document.createElement('option');
+      option.value = option.textContent = choice;
+      select.appendChild(option);
+    }
+    piecesBox.appendChild(select);
+    return select;
+  });
+
+  // The cartouche comes before the choices, so it stays put when they change width
+  const cell = document.createElement('div');
+  cell.className = 'cartouche-cell';
+  const cartouche = document.createElement('span');
+  cartouche.className = 'cartouche font';
+  const update = () => { cartouche.textContent = cartoucheText(pieces.map(p => p.value)); };
+  update();
+  const actions = document.createElement('div');
+  actions.className = 'cartouche-actions';
+  actions.append(
+    smallButton('Copy', 'Copy as linja laso text', e => copyText(cartouche.textContent, e.currentTarget)),
+    smallButton('PNG', 'Download as an image', () => downloadPng(cartouche.textContent, `${name}.png`)),
+  );
+  cell.append(cartouche, actions);
+
+  for (const p of pieces) {
+    if (p instanceof HTMLSelectElement) p.addEventListener('change', () => { fitSelect(p); update(); });
+  }
+
+  item.append(breakdown, cell, piecesBox);
+  return item;
+}
+
+function renderName(name, index, headingText) {
+  const section = document.createElement('section');
+  section.className = 'name-section';
+  const heading = document.createElement('h2');
+  heading.textContent = headingText;
+  section.appendChild(heading);
+
+  const fail = text => {
+    const p = document.createElement('p');
+    p.className = 'error';
+    p.textContent = text;
+    section.appendChild(p);
+    return section;
+  };
+
+  const error = validateWord(name);
+  if (error) return fail(error);
+
+  const total = countCombinations(name, index);
+  if (!total) return fail(`No combination of the allowed words spells “${name}”. Try enabling more word sets.`);
+
+  const list = document.createElement('ul');
+  list.className = 'results-list';
+  section.appendChild(list);
+
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.className = 'more-btn';
+  section.appendChild(more);
+
+  const gen = combinations(name, index);
+  let shown = 0;
+  const showPage = () => {
+    const rows = [];
+    for (let i = 0; i < PAGE_SIZE; i++) {
+      const { value, done } = gen.next();
+      if (done) break;
+      rows.push(renderRow(name, value, index));
+    }
+    list.append(...rows);
+    shown += rows.length;
+    const fit = () => rows.forEach(r => r.querySelectorAll('select').forEach(fitSelect));
+    fit();
+    document.fonts.ready.then(fit); // re-measure once web fonts have loaded
+    const left = total - shown;
+    more.hidden = left <= 0;
+    more.textContent = `Show ${Math.min(PAGE_SIZE, left)} more (${shown.toLocaleString()} of ${total.toLocaleString()})`;
+  };
+  more.addEventListener('click', showPage);
+  showPage();
+  return section;
+}
+
+let runId = 0;
+
 async function run() {
-  const word = input.value.trim().toLowerCase();
+  const text = input.value.trim().toLowerCase();
+  const names = text.split(/\s+/).filter(Boolean);
   const params = new URLSearchParams(location.search);
-  if (word) params.set('nimi', word); else params.delete('nimi');
+  if (text) params.set('nimi', names.join(' ')); else params.delete('nimi');
   history.replaceState(null, '', params.size ? `?${params}` : location.pathname);
 
-  if (!word) { resultsDiv.replaceChildren(); return; }
-
-  const error = validateWord(word);
-  if (error) { message(error); return; }
+  const id = ++runId;
+  if (!names.length) { resultsDiv.replaceChildren(); return; }
 
   let entries;
   try { entries = await wordsPromise; } catch (e) { message(e.message); return; }
+  if (id !== runId) return; // a newer search started while the word lists loaded
 
   const allowed = new Set(['pu']);
   if (kuSuli.checked) allowed.add('ku suli');
   if (kuLili.checked) allowed.add('ku lili');
   const index = buildIndex(entries, allowed);
-  const combos = findCombinations(word, index);
 
-  const heading = document.createElement('h2');
-  heading.textContent = `Results for “${word}”`;
-  resultsDiv.replaceChildren(heading);
-
-  if (!combos.length) {
-    message(`No combination of the allowed words spells “${word}”. Try enabling more word sets.`);
-    resultsDiv.prepend(heading);
-    return;
-  }
-
-  const list = document.createElement('ul');
-  list.className = 'results-list';
-  for (const combo of combos) {
-    const item = document.createElement('li');
-    item.className = 'combo-row';
-    const breakdown = document.createElement('span');
-    breakdown.className = 'mora-breakdown';
-    breakdown.textContent = combo.join('+\u200B'); // zero-width space: long splits may wrap after a +
-    item.appendChild(breakdown);
-    const piecesBox = document.createElement('div');
-    piecesBox.className = 'pieces';
-    item.appendChild(piecesBox);
-    // A dropdown per mora, or plain text when only one glyph fits
-    const pieces = combo.map(mora => {
-      const choices = index.get(mora).map(({ word: w, mark }) => w + mark);
-      if (choices.length === 1) {
-        const fixed = document.createElement('span');
-        fixed.className = 'fixed-glyph';
-        fixed.textContent = choices[0];
-        piecesBox.appendChild(fixed);
-        return { value: choices[0] };
-      }
-      const select = document.createElement('select');
-      select.setAttribute('aria-label', `Glyph for “${mora}”`);
-      for (const choice of choices) {
-        const option = document.createElement('option');
-        option.value = option.textContent = choice;
-        select.appendChild(option);
-      }
-      piecesBox.appendChild(select);
-      return select;
-    });
-    const selects = pieces.filter(p => p instanceof HTMLSelectElement);
-
-    const cartouche = document.createElement('span');
-    cartouche.className = 'cartouche font';
-    const update = () => {
-      const glyphs = pieces.flatMap(p => p.value.match(/[a-z]+|[:.]/g) || []);
-      // A space before each mark, and between two words that would otherwise touch
-      // ("a" + "li" would read as the word "ali"). Never a space after ":" (Firefox ends the
-      // cartouche there) and never non-breaking spaces (same problem); .cartouche uses
-      // white-space: nowrap to keep it on one line instead.
-      const text = glyphs.map((g, i) => {
-        const isMark = g === ':' || g === '.';
-        const prevIsWord = i > 0 && !/[:.]/.test(glyphs[i - 1]);
-        return isMark || prevIsWord ? ' ' + g : g;
-      }).join('');
-      cartouche.textContent = `[${text}]`;
-    };
-    selects.forEach(s => s.addEventListener('change', () => { fitSelect(s); update(); }));
-    update();
-    item.insertBefore(cartouche, piecesBox); // before the choices, so it stays put
-    list.appendChild(item);
-  }
-  resultsDiv.appendChild(list);
-  const fitAll = () => list.querySelectorAll('select').forEach(fitSelect);
-  fitAll();
-  document.fonts.ready.then(fitAll); // re-measure once web fonts have loaded
-  if (combos.length >= MAX_RESULTS) {
-    const p = document.createElement('p');
-    p.className = 'muted';
-    p.textContent = `Showing the first ${MAX_RESULTS} combinations.`;
-    resultsDiv.appendChild(p);
-  }
+  resultsDiv.replaceChildren(...names.map(name =>
+    renderName(name, index, names.length > 1 ? `“${name}”` : `Results for “${name}”`)));
 }
 
-form.addEventListener('submit', e => { e.preventDefault(); run(); });
-kuSuli.addEventListener('change', () => input.value.trim() && run());
-kuLili.addEventListener('change', () => input.value.trim() && run());
+let typingTimer;
+input.addEventListener('input', () => {
+  clearTimeout(typingTimer);
+  typingTimer = setTimeout(run, 250);
+});
+form.addEventListener('submit', e => { e.preventDefault(); clearTimeout(typingTimer); run(); });
+kuSuli.addEventListener('change', run);
+kuLili.addEventListener('change', run);
 
 const initial = new URLSearchParams(location.search).get('nimi');
 if (initial) { input.value = initial; run(); }

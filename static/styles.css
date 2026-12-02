@@ -1,3 +1,10 @@
+@font-face {
+  font-family: 'Noto Sans';
+  src: url('fonts/NotoSans-latin.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
 :root{
   --bg: #f9f9f9;
   --text: #222;
@@ -152,7 +159,7 @@ ul {
 }
 
 select {
-  font-family: 'linja-pona-4.9', 'Noto Sans', sans-serif;
+  font-family: 'Noto Sans', sans-serif;
   font-size: 1.2em;
   padding: 6px 12px;
   border: 1px solid var(--border);
@@ -222,6 +229,52 @@ select:focus {
   gap: 10px;
 }
 
+button,
+input,
+select {
+  font-family: inherit;
+}
+
+.name-section + .name-section {
+  margin-top: 32px;
+}
+
+.cartouche-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cartouche-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.small-btn,
+.more-btn {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.small-btn {
+  padding: 2px 8px;
+  font-size: 0.75rem;
+  min-width: 4.5em;
+}
+
+.more-btn {
+  margin-top: 16px;
+  padding: 8px 16px;
+}
+
+.small-btn:hover,
+.more-btn:hover {
+  background: var(--border);
+}
+
 /* Wide screens: a column each for split, cartouche and choices, lined up across results */
 @media (min-width: 841px) {
   .results-list {
@@ -233,6 +286,11 @@ select:focus {
 
   .combo-row {
     display: contents;
+  }
+
+  /* Buttons at the column's right edge, so they don't move with the cartouche's width */
+  .cartouche-cell {
+    justify-content: space-between;
   }
 
   .mora-breakdown {
@@ -260,6 +318,11 @@ select:focus {
     font-size: 0.9em;
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+
+  .cartouche-cell {
+    flex-wrap: wrap;
+    max-width: 100%;
   }
 
   .cartouche {
