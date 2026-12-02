@@ -171,6 +171,9 @@ async function run() {
     breakdown.className = 'mora-breakdown';
     breakdown.textContent = combo.join('+');
     item.appendChild(breakdown);
+    const piecesBox = document.createElement('div');
+    piecesBox.className = 'pieces';
+    item.appendChild(piecesBox);
     // A dropdown per mora, or plain text when only one glyph fits
     const pieces = combo.map(mora => {
       const choices = index.get(mora).map(({ word: w, mark }) => w + mark);
@@ -178,7 +181,7 @@ async function run() {
         const fixed = document.createElement('span');
         fixed.className = 'fixed-glyph';
         fixed.textContent = choices[0];
-        item.appendChild(fixed);
+        piecesBox.appendChild(fixed);
         return { value: choices[0] };
       }
       const select = document.createElement('select');
@@ -188,7 +191,7 @@ async function run() {
         option.value = option.textContent = choice;
         select.appendChild(option);
       }
-      item.appendChild(select);
+      piecesBox.appendChild(select);
       return select;
     });
     const selects = pieces.filter(p => p instanceof HTMLSelectElement);
@@ -207,7 +210,9 @@ async function run() {
     list.appendChild(item);
   }
   resultsDiv.appendChild(list);
-  list.querySelectorAll('select').forEach(fitSelect);
+  const fitAll = () => list.querySelectorAll('select').forEach(fitSelect);
+  fitAll();
+  document.fonts.ready.then(fitAll); // re-measure once web fonts have loaded
   if (combos.length >= MAX_RESULTS) {
     const p = document.createElement('p');
     p.className = 'muted';
