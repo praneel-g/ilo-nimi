@@ -200,9 +200,16 @@ async function run() {
     cartouche.className = 'cartouche font';
     const update = () => {
       const glyphs = pieces.flatMap(p => p.value.match(/[a-z]+|[:.]/g) || []);
-      // Plain spaces before punctuation: Firefox won't join the cartouche across non-breaking
-      // spaces. .cartouche uses white-space: nowrap to keep it on one line instead.
-      cartouche.textContent = `[${glyphs.map(g => (g === ':' || g === '.') ? ' ' + g : g).join('')}]`;
+      // A space before each mark, and between two words that would otherwise touch
+      // ("a" + "li" would read as the word "ali"). Never a space after ":" (Firefox ends the
+      // cartouche there) and never non-breaking spaces (same problem); .cartouche uses
+      // white-space: nowrap to keep it on one line instead.
+      const text = glyphs.map((g, i) => {
+        const isMark = g === ':' || g === '.';
+        const prevIsWord = i > 0 && !/[:.]/.test(glyphs[i - 1]);
+        return isMark || prevIsWord ? ' ' + g : g;
+      }).join('');
+      cartouche.textContent = `[${text}]`;
     };
     selects.forEach(s => s.addEventListener('change', () => { fitSelect(s); update(); }));
     update();
