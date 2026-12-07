@@ -245,9 +245,43 @@ select {
   gap: 8px;
 }
 
-.cartouche-actions {
+.export {
+  position: relative;
+}
+
+.export-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 10;
   display: flex;
-  gap: 4px;
+  flex-direction: column;
+  min-width: max-content;
+  padding: 4px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: var(--shadow);
+}
+
+.export-menu[hidden] {
+  display: none;
+}
+
+.export-menu button {
+  background: transparent;
+  color: var(--text);
+  border: 0;
+  border-radius: 4px;
+  padding: 6px 10px;
+  text-align: left;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.export-menu button:hover,
+.export-menu button:focus-visible {
+  background: var(--border);
 }
 
 .small-btn,

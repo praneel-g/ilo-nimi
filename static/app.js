@@ -4,6 +4,9 @@ const VOWELS = 'aeiou';
 const PAGE_SIZE = 50;
 
 // Each line looks like: "F1901  SITELEN PONA IDEOGRAPH AKESI"
+// Sitelen pona code points (Under-ConScript Unicode Registry), by word
+const codepoints = new Map();
+
 async function loadWords() {
   const entries = [];
   for (const book of BOOKS) {
@@ -11,7 +14,10 @@ async function loadWords() {
     if (!res.ok) throw new Error(`Could not load nimi/${book}.txt`);
     for (const line of (await res.text()).split('\n')) {
       const parts = line.trim().split(/\s+/);
-      if (parts.length >= 5) entries.push({ word: parts[4].toLowerCase(), book });
+      if (parts.length < 5) continue;
+      const word = parts[4].toLowerCase();
+      entries.push({ word, book });
+      codepoints.set(word, String.fromCodePoint(parseInt(parts[0], 16)));
     }
   }
   return entries;
@@ -142,41 +148,41 @@ function fitSelect(select) {
 
 const wordsPromise = loadWords();
 
-// Words and marks are joined with a space before each mark, and between two words that would
-// otherwise touch ("a" + "li" would read as the word "ali"). Never a space after ":" (Firefox
-// ends the cartouche there) and never non-breaking spaces (same problem); .cartouche uses
-// white-space: nowrap to keep it on one line instead.
+const glyphsOf = values => values.flatMap(v => v.match(/[a-z]+|[:.]/g) || []);
+
+// linja laso text. Glyphs are separated by zero-width non-joiners (U+200C), never spaces: the
+// font drops out of the cartouche after some words followed by a space ("mi ijo"), Firefox ends
+// it at a space after ":", and Chrome's canvas ends it at any space. Words need a separator so
+// they don't merge ("a" + "li" reads as "ali"). Marks attach directly, except ":" after a word
+// ending in "ni", which the font would otherwise read as the separate glyph "ni:".
+// Checked with HarfBuzz against every pair of words and marks.
 function cartoucheText(values) {
-  const glyphs = values.flatMap(v => v.match(/[a-z]+|[:.]/g) || []);
+  const glyphs = glyphsOf(values);
   const text = glyphs.map((g, i) => {
-    const isMark = g === ':' || g === '.';
-    const prevIsWord = i > 0 && !/[:.]/.test(glyphs[i - 1]);
-    return isMark || prevIsWord ? ' ' + g : g;
+    const prev = glyphs[i - 1];
+    if (g === ':' || g === '.') return g === ':' && /ni$/.test(prev) ? '\u200C' + g : g;
+    return i > 0 && !/[:.]/.test(prev) ? '\u200C' + g : g;
   }).join('');
   return `[${text}]`;
 }
 
-const flash = (btn, text) => {
-  const original = btn.dataset.label;
-  btn.textContent = text;
-  clearTimeout(btn._timer);
-  btn._timer = setTimeout(() => { btn.textContent = original; }, 1500);
-};
+// Unicode sitelen pona: cartouche start/end (U+F1990/F1991), middle dot (U+F199C) and colon (U+F199D)
+function unicodeText(values) {
+  const marks = { '.': '\u{F199C}', ':': '\u{F199D}' };
+  return '\u{F1990}' + glyphsOf(values).map(g => marks[g] || codepoints.get(g)).join('') + '\u{F1991}';
+}
 
-async function copyText(text, btn) {
+async function copyText(text) {
   try {
     await navigator.clipboard.writeText(text);
-    flash(btn, 'Copied');
+    return 'Copied';
   } catch {
-    flash(btn, 'Copy failed');
+    return 'Copy failed';
   }
 }
 
 // Draw the cartouche with the linja laso font and download it, black on white.
-// Chrome's canvas ends the cartouche at a space, so spaces become zero-width non-joiners,
-// which still keep neighbouring words apart.
-async function downloadPng(cartouche, filename) {
-  const text = cartouche.replace(/ /g, '\u200C');
+async function downloadPng(text, filename) {
   const family = '"linja_laso_0.3"';
   const size = 96;
   const pad = 32;
@@ -203,14 +209,55 @@ async function downloadPng(cartouche, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function smallButton(label, title, onClick) {
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'small-btn';
-  btn.textContent = btn.dataset.label = label;
-  btn.title = title;
-  btn.addEventListener('click', onClick);
-  return btn;
+// One "Export" menu per cartouche; only one is open at a time
+let openMenu = null;
+const closeMenu = () => {
+  if (!openMenu) return;
+  openMenu.hidden = true;
+  openMenu.previousElementSibling.setAttribute('aria-expanded', 'false');
+  openMenu = null;
+};
+document.addEventListener('click', e => { if (openMenu && !openMenu.parentElement.contains(e.target)) closeMenu(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
+
+function exportMenu(items) {
+  const wrap = document.createElement('div');
+  wrap.className = 'export';
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'small-btn';
+  toggle.textContent = 'Export ▾';
+  toggle.setAttribute('aria-haspopup', 'menu');
+  toggle.setAttribute('aria-expanded', 'false');
+  const menu = document.createElement('div');
+  menu.className = 'export-menu';
+  menu.setAttribute('role', 'menu');
+  menu.hidden = true;
+  toggle.addEventListener('click', () => {
+    const wasOpen = openMenu === menu;
+    closeMenu();
+    if (wasOpen) return;
+    menu.hidden = false;
+    toggle.setAttribute('aria-expanded', 'true');
+    openMenu = menu;
+  });
+  for (const { label, title, action } of items) {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.setAttribute('role', 'menuitem');
+    item.textContent = label;
+    item.title = title;
+    item.addEventListener('click', async () => {
+      const result = await action();
+      toggle.textContent = result || 'Export ▾';
+      closeMenu();
+      clearTimeout(toggle._timer);
+      if (result) toggle._timer = setTimeout(() => { toggle.textContent = 'Export ▾'; }, 1500);
+    });
+    menu.appendChild(item);
+  }
+  wrap.append(toggle, menu);
+  return wrap;
 }
 
 function renderRow(name, combo, index) {
@@ -249,14 +296,16 @@ function renderRow(name, combo, index) {
   cell.className = 'cartouche-cell';
   const cartouche = document.createElement('span');
   cartouche.className = 'cartouche font';
-  const update = () => { cartouche.textContent = cartoucheText(pieces.map(p => p.value)); };
+  const values = () => pieces.map(p => p.value);
+  const update = () => { cartouche.textContent = cartoucheText(values()); };
   update();
-  const actions = document.createElement('div');
-  actions.className = 'cartouche-actions';
-  actions.append(
-    smallButton('Copy', 'Copy as linja laso text', e => copyText(cartouche.textContent, e.currentTarget)),
-    smallButton('PNG', 'Download as an image', () => downloadPng(cartouche.textContent, `${name}.png`)),
-  );
+  const actions = exportMenu([
+    { label: 'Copy linja laso text', title: 'Text that shows as this cartouche in the linja laso font',
+      action: () => copyText(cartouche.textContent) },
+    { label: 'Copy Unicode', title: 'Sitelen pona code points; only shows in fonts that support them',
+      action: () => copyText(unicodeText(values())) },
+    { label: 'Download PNG', title: 'Download as an image', action: () => downloadPng(cartouche.textContent, `${name}.png`) },
+  ]);
   cell.append(cartouche, actions);
 
   for (const p of pieces) {
